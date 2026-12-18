@@ -57,7 +57,7 @@ CREATE TABLE IF NOT EXISTS events (
   CHECK (available_seats >= 0 AND available_seats <= total_seats)
 );
 
-
+CREATE INDEX IF NOT EXISTS idx_events_organizer_id ON events(organizer_id);
 
 CREATE TRIGGER trg_events_updated_at
 BEFORE UPDATE ON events
@@ -78,6 +78,10 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
+
+
+CREATE INDEX IF NOT EXISTS idx_bookings_event_id    ON bookings(event_id);
+CREATE INDEX IF NOT EXISTS idx_bookings_attendee_id ON bookings(attendee_id);
 
 CREATE TRIGGER trg_bookings_updated_at
 BEFORE UPDATE ON bookings
