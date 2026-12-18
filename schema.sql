@@ -102,3 +102,37 @@ CREATE INDEX IF NOT EXISTS idx_bookings_attendee_id ON bookings(attendee_id);
 CREATE TRIGGER trg_bookings_updated_at
 BEFORE UPDATE ON bookings
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+
+-- On insert: validate, compute total price, reduce seats
+CREATE OR REPLACE FUNCTION booking_before_insert()
+RETURNS TRIGGER AS $$
+DECLARE ev events%ROWTYPE;
+BEGIN
+  SELECT * INTO ev FROM events WHERE id = NEW.event_id FOR UPDATE;
+
+  IF ev.organizer_id = NEW.attendee_id THEN
+    RAISE EXCEPTION 'Organizers cannot book their own events';
+  END IF;
+
+  IF NEW.status <> 'confirmed' THEN
+    RAISE EXCEPTION 'A new booking must be confirmed';
+  END IF;
+
+  IF ev.available_seats < NEW.tickets_booked THEN
+    RAISE EXCEPTION 'Not enough seats available';
+  END IF;
+
+  NEW.total_price := NEW.tickets_booked * ev.price;
+
+  UPDATE events
+  SET available_seats = available_seats - NEW.tickets_booked
+  WHERE id = NEW.event_id;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_booking_before_insert
+BEFORE INSERT ON bookings
+FOR EACH ROW EXECUTE FUNCTION booking_before_insert();
