@@ -136,3 +136,25 @@ $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_booking_before_insert
 BEFORE INSERT ON bookings
 FOR EACH ROW EXECUTE FUNCTION booking_before_insert();
+
+-- On update: only confirmed -> cancelled is allowed; cancelling restores seats
+CREATE OR REPLACE FUNCTION booking_before_update()
+RETURNS TRIGGER AS $$
+BEGIN
+  IF OLD.status = 'cancelled' AND NEW.status = 'confirmed' THEN
+    RAISE EXCEPTION 'A cancelled booking cannot be re-confirmed';
+  END IF;
+
+  IF OLD.status = 'confirmed' AND NEW.status = 'cancelled' THEN
+    UPDATE events
+    SET available_seats = available_seats + OLD.tickets_booked
+    WHERE id = OLD.event_id;
+  END IF;
+
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE TRIGGER trg_booking_before_update
+BEFORE UPDATE ON bookings
+FOR EACH ROW EXECUTE FUNCTION booking_before_update();
