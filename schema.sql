@@ -64,6 +64,22 @@ BEFORE UPDATE ON events
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 
+-- A new event starts with all seats available
+CREATE OR REPLACE FUNCTION set_initial_available_seats()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.available_seats = NEW.total_seats;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_events_initial_seats
+BEFORE INSERT ON events
+FOR EACH ROW EXECUTE FUNCTION set_initial_available_seats();
+
+
 -- =====================================================
 -- BOOKINGS
 -- =====================================================
