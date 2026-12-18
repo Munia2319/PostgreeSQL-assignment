@@ -4,7 +4,9 @@ EventHive is a PostgreSQL database for managing events and ticket bookings. It s
 
 ## ERD Diagram
 
-View the database diagram: [EventHive ERD](https://drawsql.app/teams/musfika-ikfat/diagrams/eventhive-er)
+The EventHive entity relationship diagram is available at [DrawSQL](https://drawsql.app/teams/musfika-ikfat/diagrams/eventhive-er).
+
+The diagram shows the tables, primary and foreign keys, constraints, and relationships described below.
 
 ## Table Relationships
 
@@ -53,3 +55,22 @@ Stores an attendee's booking for an event.
 - Cancelling a confirmed booking restores its seats.
 - Organizers cannot book their own events.
 - `updated_at` values are maintained by triggers.
+
+## SQL Files
+
+- `schema.sql` contains the table definitions, constraints, indexes, functions, and triggers.
+- `queries.sql` contains the four assignment SQL queries, labeled in query order.
+
+## Setup
+
+Create a PostgreSQL database named `eventhive`, then load the schema:
+
+```sql
+psql -U postgres -d eventhive -f schema.sql
+```
+
+After creating the required sample data, run the four assignment queries:
+
+```sql
+psql -U postgres -d eventhive -f queries.sql
+```
