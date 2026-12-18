@@ -2,6 +2,21 @@
 -- EventHive - PostgreSQL schema
 -- =====================================================
 
+
+
+-- ---------- Refresh updated_at ----------
+CREATE OR REPLACE FUNCTION set_updated_at()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  NEW.updated_at = NOW();
+  RETURN NEW;
+END;
+$$ ;
+
+
+
 -- =====================================================
 -- USERS
 -- =====================================================
@@ -15,6 +30,12 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMPTZ  NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ  NOT NULL DEFAULT NOW()
 );
+
+
+
+CREATE TRIGGER trg_users_updated_at
+BEFORE UPDATE ON users
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 
 -- =====================================================
@@ -36,6 +57,13 @@ CREATE TABLE IF NOT EXISTS events (
   CHECK (available_seats >= 0 AND available_seats <= total_seats)
 );
 
+
+
+CREATE TRIGGER trg_events_updated_at
+BEFORE UPDATE ON events
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+
 -- =====================================================
 -- BOOKINGS
 -- =====================================================
@@ -50,3 +78,7 @@ CREATE TABLE IF NOT EXISTS bookings (
   created_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW(),
   updated_at     TIMESTAMPTZ   NOT NULL DEFAULT NOW()
 );
+
+CREATE TRIGGER trg_bookings_updated_at
+BEFORE UPDATE ON bookings
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
