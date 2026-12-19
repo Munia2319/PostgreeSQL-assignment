@@ -1,7 +1,7 @@
 
 
 
---- Query 1
+-- Query 1
 SELECT
   b.id AS booking_id,
   u.name AS attendee_name,
@@ -16,17 +16,20 @@ INNER JOIN events e ON e.id = b.event_id
 ORDER BY b.id ASC;
 
 
---Query 2
+-- Query 2
 SELECT
   e.id AS event_id,
   e.title,
   e.category
 FROM events e
-LEFT JOIN bookings b ON b.event_id = e.id
-WHERE b.id IS NULL
+WHERE NOT EXISTS (
+  SELECT 1
+  FROM bookings b
+  WHERE b.event_id = e.id
+)
 ORDER BY e.id ASC;
 
---Query 3
+-- Query 3
 SELECT
   id AS event_id,
   title,
@@ -38,7 +41,7 @@ WHERE category = 'tech'
   AND date >= '2027-02-01 09:00:00+06'
 ORDER BY date ASC, id ASC;
 
---Query 4
+-- Query 4
 SELECT
   e.id                  AS event_id,
   e.title,
