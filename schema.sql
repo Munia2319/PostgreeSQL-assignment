@@ -37,6 +37,26 @@ CREATE TRIGGER trg_users_updated_at
 BEFORE UPDATE ON users
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
+-- A user who organizes events cannot be changed to an attendee.
+CREATE OR REPLACE FUNCTION prevent_organizer_role_downgrade()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+BEGIN
+  IF OLD.role = 'organizer'
+     AND NEW.role <> 'organizer'
+     AND EXISTS (SELECT 1 FROM events WHERE organizer_id = OLD.id) THEN
+    RAISE EXCEPTION 'A user who organizes events must remain an organizer';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_users_preserve_organizer_role
+BEFORE UPDATE OF role ON users
+FOR EACH ROW EXECUTE FUNCTION prevent_organizer_role_downgrade();
+
 
 -- =====================================================
 -- EVENTS
@@ -62,6 +82,28 @@ CREATE INDEX IF NOT EXISTS idx_events_organizer_id ON events(organizer_id);
 CREATE TRIGGER trg_events_updated_at
 BEFORE UPDATE ON events
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE OR REPLACE FUNCTION validate_event_organizer()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+AS $$
+DECLARE organizer_role VARCHAR(20);
+BEGIN
+  SELECT role INTO organizer_role
+  FROM users
+  WHERE id = NEW.organizer_id;
+
+  IF organizer_role IS DISTINCT FROM 'organizer' THEN
+    RAISE EXCEPTION 'An event must belong to a user with the organizer role';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_events_require_organizer
+BEFORE INSERT OR UPDATE ON events
+FOR EACH ROW EXECUTE FUNCTION validate_event_organizer();
 
 
 -- A new event starts with all seats available
@@ -141,7 +183,14 @@ FOR EACH ROW EXECUTE FUNCTION booking_before_insert();
 CREATE OR REPLACE FUNCTION booking_before_update()
 RETURNS TRIGGER AS $$
 BEGIN
-  IF OLD.status = 'cancelled' AND NEW.status = 'confirmed' THEN
+  IF NEW.event_id IS DISTINCT FROM OLD.event_id
+     OR NEW.attendee_id IS DISTINCT FROM OLD.attendee_id
+     OR NEW.tickets_booked IS DISTINCT FROM OLD.tickets_booked
+     OR NEW.total_price IS DISTINCT FROM OLD.total_price THEN
+    RAISE EXCEPTION 'Booking details and original total cannot be changed';
+  END IF;
+
+  IF OLD.status = 'cancelled' AND NEW.status <> OLD.status THEN
     RAISE EXCEPTION 'A cancelled booking cannot be re-confirmed';
   END IF;
 

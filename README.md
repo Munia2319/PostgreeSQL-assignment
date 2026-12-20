@@ -1,5 +1,7 @@
 # EventHive
 
+## Project Overview
+
 EventHive is a PostgreSQL database for managing events and ticket bookings. It stores users, event details, and booking records while keeping seat availability and ticket revenue consistent. The database supports two user roles: attendees and organizers.
 
 ## Design Considerations
@@ -29,33 +31,32 @@ The four viva answers are available in this [Google Drive folder](https://drive.
 
 ### Query 1: Booking History
 
-Uses `INNER JOIN` across `bookings`, `users`, and `events` to return each booking with the attendee name and event title. Cancelled bookings are included because the query filters on neither booking status nor booking history.
+Uses `INNER JOIN` from `bookings` to `users` and `events`, selecting the required output aliases and ordering by booking ID ascending. It does not filter by status, so cancelled bookings remain in the history.
 
 ### Query 2: Events with No Booking History
 
-Uses `NOT EXISTS` to return events that have no booking record at all. This correctly excludes events with confirmed or cancelled bookings, because a cancelled booking still represents booking history.
+Uses a correlated `NOT EXISTS` check for any `bookings` row with the event's ID, then orders by event ID ascending. It checks booking history rather than current sales, so an event with only cancelled bookings is not returned.
 
 ### Query 3: Available Tech Events
 
-Uses `WHERE` and `AND` to filter technology events with at least one available seat and a date on or after the required starting date. `ORDER BY` presents the results in chronological order.
+Uses `WHERE` and `AND` to require category `tech`, at least one available seat, and a start time at or after `2027-02-01 09:00:00+06`. The explicit timezone keeps the cutoff fixed at 09:00 in Dhaka regardless of the database session timezone. `ORDER BY` sorts by event start time and then event ID, ascending.
 
 ### Query 4: Ticket Sales and Revenue
 
-Uses `WHERE` to include only confirmed bookings, `GROUP BY` to aggregate by event, `HAVING` to retain events with more than two bookings, and `SUM` and `COUNT` to calculate ticket sales and revenue.
+Uses `WHERE` to include only confirmed bookings, groups by event ID and title so different events with the same title remain separate, and uses `HAVING COUNT(...) > 2` to keep events with more than two confirmed bookings. `SUM(tickets_booked)` gives tickets sold; `SUM(total_price)` uses each booking's stored original total, excluding cancelled bookings. Results sort by revenue descending, then event ID ascending.
 
 ## Table Relationships
 
-- `users` stores the platform users. A user is either an `attendee` or an `organizer`.
-- `events.organizer_id` is a foreign key that references `users.id`. One organizer can create many events.
-- `bookings.event_id` is a foreign key that references `events.id`. One event can have many bookings.
-- `bookings.attendee_id` is a foreign key that references `users.id`. One attendee can make many bookings.
-- `bookings` acts as a junction record between attendees and events, with additional fields for the number of tickets, total price, status, and timestamps.
+- **Users organize events — 1:N:** One organizer can organize zero or many events; each event has exactly one organizer. This is implemented by `events.organizer_id` referencing `users.id`.
+- **Users make bookings — 1:N:** One user can make zero or many bookings; each booking belongs to exactly one user. This is implemented by `bookings.attendee_id` referencing `users.id`.
+- **Events receive bookings — 1:N:** One event can receive zero or many bookings; each booking is for exactly one event. This is implemented by `bookings.event_id` referencing `events.id`.
+- **Users attend events — M:N:** A user can book tickets for many events, and an event can have bookings from many users. The `bookings` table resolves this many-to-many relationship and stores details such as ticket quantity, total price, status, and timestamps. The organizer-to-event relationship is separate.
 
 ## Database Tables
 
 ### Users
 
-Stores user names, unique email addresses, passwords, roles, and timestamps.
+Stores user names, unique email addresses, password hashes, roles, and timestamps. All listed fields are required.
 
 - `id`: `SERIAL`
 - `name`: `VARCHAR(100)`
@@ -65,11 +66,14 @@ Stores user names, unique email addresses, passwords, roles, and timestamps.
 - `created_at` and `updated_at`: `TIMESTAMPTZ`
 - Primary key: `id`
 - Unique constraint: `email`
-- Role constraint: `attendee` or `organizer`
+- `role` defaults to `attendee` and is limited to `attendee` or `organizer`
+- `created_at` and `updated_at` default to the current timestamp
+
+The schema stores the password value but does not generate or verify its hash; password hashing is handled outside the database.
 
 ### Events
 
-Stores event details, location, date, category, seat information, price, and its organizer.
+Stores event details, location, date, category, seat information, price, and its organizer. All listed fields are required.
 
 - `id`: `SERIAL`
 - `title`: `VARCHAR(100)`
@@ -86,10 +90,12 @@ Stores event details, location, date, category, seat information, price, and its
 - `total_seats` must be greater than zero
 - `available_seats` must be between zero and `total_seats`
 - `price` must be zero or greater
+- `created_at` and `updated_at` default to the current timestamp
+- New events start with `available_seats` equal to `total_seats`; `organizer_id` must reference a user with the organizer role
 
 ### Bookings
 
-Stores an attendee's booking for an event.
+Stores a user's booking for an event. All listed fields are required.
 
 - `id`: `SERIAL`
 - `event_id` and `attendee_id`: `INT`
@@ -102,7 +108,9 @@ Stores an attendee's booking for an event.
 - Foreign key: `attendee_id` references `users(id)`
 - `tickets_booked` must be at least one
 - `total_price` must be zero or greater
-- Status constraint: `confirmed` or `cancelled`
+- `status` defaults to `confirmed` and is limited to `confirmed` or `cancelled`
+- `created_at` and `updated_at` default to the current timestamp
+- `total_price` is calculated from the ticket price at booking time and remains unchanged if the event price changes
 
 ## Schema Features
 
@@ -112,6 +120,14 @@ Stores an attendee's booking for an event.
 - Cancelling a confirmed booking restores its seats.
 - Organizers cannot book their own events.
 - `updated_at` values are maintained by triggers.
+
+## SQL Concepts
+
+- **Constraints:** `PRIMARY KEY`, `FOREIGN KEY`, `UNIQUE`, `CHECK`, and `DEFAULT` define valid records and relationships.
+- **Triggers and functions:** enforce booking rules, calculate booking totals, adjust seat availability, and refresh timestamps.
+- **Joins and subqueries:** `INNER JOIN` combines booking, user, and event details; `NOT EXISTS` finds events with no booking history.
+- **Filtering and sorting:** `WHERE`, `AND`, and `ORDER BY` select and order report results.
+- **Aggregation:** `COUNT`, `SUM`, `GROUP BY`, and `HAVING` calculate confirmed booking counts, tickets sold, and revenue.
 
 ## SQL Files
 
